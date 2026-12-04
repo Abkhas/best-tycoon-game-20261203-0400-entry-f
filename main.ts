@@ -17,12 +17,40 @@
 // Outside the grader's container MAKEFUN_OUTPUT_DIR stands in for /output.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+/** Screenshot pre-validation: exactly 4 shots, none over 256 KiB.
+ *  The dossier caps already refuse a bad screenshots tree, but this
+ *  check runs first and names the exact file that broke the cap,
+ *  instead of a bare DossierError after the trees are copied. */
+const SHOT_COUNT = 4;
+const SHOT_MAX_BYTES = 262144;
+
+function validateScreenshots(): number {
+  const dir = join(root, 'screenshots');
+  const shots = readdirSync(dir).filter((f) => f.endsWith('.jpg'));
+  if (shots.length !== SHOT_COUNT) {
+    console.error(`main.ts: expected ${SHOT_COUNT} screenshots, found ${shots.length}`);
+    process.exit(1);
+  }
+  for (const shot of shots) {
+    const size = statSync(join(dir, shot)).size;
+    if (size > SHOT_MAX_BYTES) {
+      console.error(`main.ts: screenshot over 256 KiB: ${shot} (${size} bytes)`);
+      process.exit(1);
+    }
+  }
+  return shots.length;
+}
+
+const shotCount = validateScreenshots();
+console.log(`CURTAIN CALL — output: ${outDir} — screenshots: ${shotCount}/4`);
 
 /** Copy a tree if it is there; the screenshots tree is optional. */
 function copyTree(name) {
